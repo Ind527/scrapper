@@ -52,27 +52,51 @@ class TurmericImporterScraper:
         emails = set()
         phones = set()
         
-        # Email patterns
-        email_pattern = r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
+        # Email patterns - more comprehensive
+        email_patterns = [
+            r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b',
+            r'mailto:([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,})',
+        ]
         
         # Phone patterns (international formats)
         phone_patterns = [
             r'\+\d{1,4}[\s-]?\d{1,4}[\s-]?\d{4,10}',  # +91 123 4567890
             r'\(\d{1,4}\)[\s-]?\d{3,4}[\s-]?\d{4,8}',  # (91) 123-4567890
             r'\d{2,4}[\s-]\d{3,4}[\s-]\d{4,8}',        # 91 123 4567890
-            r'\d{10,15}'                                # 1234567890
+            r'tel:[\+]?\d{10,15}',                     # tel: links
         ]
         
-        # Search in text content
+        # Search in HTML attributes first (more reliable)
+        # Check mailto links
+        mailto_links = soup.find_all('a', href=re.compile(r'mailto:', re.I))
+        for link in mailto_links:
+            email_match = re.search(r'mailto:([^?&\s]+)', link['href'])
+            if email_match:
+                email = email_match.group(1).lower()
+                if self.validate_email(email):
+                    emails.add(email)
+        
+        # Check tel links
+        tel_links = soup.find_all('a', href=re.compile(r'tel:', re.I))
+        for link in tel_links:
+            phone_match = re.search(r'tel:([\+\d\s-]+)', link['href'])
+            if phone_match:
+                clean_phone = re.sub(r'[^\d+]', '', phone_match.group(1))
+                if len(clean_phone) >= 10:
+                    phones.add(clean_phone)
+        
+        # Search in text content as fallback
         text = soup.get_text()
         
-        # Extract emails
-        found_emails = re.findall(email_pattern, text)
-        for email in found_emails:
-            if self.validate_email(email):
-                emails.add(email.lower())
+        # Extract emails from text
+        for pattern in email_patterns:
+            found_emails = re.findall(pattern, text, re.I)
+            for email in found_emails:
+                email = email.lower()
+                if self.validate_email(email):
+                    emails.add(email)
         
-        # Extract phones
+        # Extract phones from text
         for pattern in phone_patterns:
             found_phones = re.findall(pattern, text)
             for phone in found_phones:
@@ -129,68 +153,116 @@ class TurmericImporterScraper:
         """Scrape Gulfood exhibitor list"""
         logger.info("Starting Gulfood exhibitor scraping...")
         
-        try:
-            url = "https://www.gulfood.com/exhibitor-list"
-            response = self.session.get(url, timeout=15)
-            
-            if response.status_code != 200:
-                logger.warning(f"Gulfood site returned status {response.status_code}")
-                return
-            
-            soup = BeautifulSoup(response.content, 'html.parser')
-            
-            # Look for exhibitor entries (this may need adjustment based on actual site structure)
-            exhibitors = soup.find_all(['div', 'li', 'tr'], class_=re.compile(r'exhibitor|company|list-item', re.I))
-            
-            if not exhibitors:
-                # Try alternative selectors
-                exhibitors = soup.find_all('a', href=re.compile(r'exhibitor|company', re.I))
-            
-            logger.info(f"Found {len(exhibitors)} potential exhibitor entries")
-            
-            for idx, exhibitor in enumerate(exhibitors[:50]):  # Limit to first 50
-                try:
-                    # Extract company name
-                    name_elem = exhibitor.find(['h3', 'h4', 'h5', 'strong', 'b']) or exhibitor
-                    company_name = name_elem.get_text(strip=True) if name_elem else None
-                    
-                    if not company_name or len(company_name) < 3:
-                        continue
-                    
-                    # Extract country (look for country indicators)
-                    country_elem = exhibitor.find(text=re.compile(r'(UAE|India|USA|UK|China|Germany|Italy|France|Spain)', re.I))
-                    country = country_elem.strip() if country_elem else "Unknown"
-                    
-                    # Extract website
-                    website_link = exhibitor.find('a', href=re.compile(r'http|www'))
-                    website = website_link['href'] if website_link else None
-                    
-                    # If no direct website, look for company website in text
-                    if not website:
-                        website_text = re.search(r'(www\.[^\s]+|[a-zA-Z0-9.-]+\.(com|org|net|ae|in))', exhibitor.get_text())
-                        website = website_text.group() if website_text else None
-                    
-                    logger.info(f"Processing Gulfood company {idx+1}: {company_name}")
-                    
-                    # Scrape company website for contact info
-                    emails, phones = self.scrape_company_website(website)
-                    
-                    self.companies.append({
-                        'Nama': company_name,
-                        'Negara': country,
-                        'Website': website or '',
-                        'Email': emails[0] if emails else '',
-                        'Telepon': phones[0] if phones else ''
-                    })
-                    
-                    time.sleep(2)  # Rate limiting
-                    
-                except Exception as e:
-                    logger.warning(f"Error processing Gulfood exhibitor {idx}: {str(e)}")
-                    continue
+        # Try multiple approaches for Gulfood
+        gulfood_urls = [
+            "https://www.gulfood.com/en/exhibitor-list",
+            "https://www.gulfood.com/exhibitor-list",
+            "https://www.gulfood.com/en/visit/exhibitor-search"
+        ]
         
-        except Exception as e:
-            logger.error(f"Failed to scrape Gulfood: {str(e)}")
+        for url in gulfood_urls:
+            try:
+                logger.info(f"Trying Gulfood URL: {url}")
+                response = self.session.get(url, timeout=15)
+                
+                if response.status_code != 200:
+                    logger.warning(f"Gulfood URL {url} returned status {response.status_code}")
+                    continue
+                
+                soup = BeautifulSoup(response.content, 'html.parser')
+                
+                # Look for spice/food related companies directly
+                text_content = soup.get_text().lower()
+                if 'spice' in text_content or 'turmeric' in text_content or 'food' in text_content:
+                    logger.info("Found food/spice related content on Gulfood")
+                
+                # Look for exhibitor entries with different selectors
+                selectors = [
+                    'div[class*="exhibitor"]',
+                    'div[class*="company"]', 
+                    'li[class*="exhibitor"]',
+                    'a[href*="exhibitor"]',
+                    '.exhibitor-card',
+                    '.company-card'
+                ]
+                
+                exhibitors = []
+                for selector in selectors:
+                    found = soup.select(selector)
+                    if found:
+                        exhibitors.extend(found)
+                        logger.info(f"Found {len(found)} entries with selector: {selector}")
+                
+                if not exhibitors:
+                    # Fallback: look for any links with company names
+                    exhibitors = soup.find_all('a', string=re.compile(r'[A-Z][a-z]+ (Ltd|LLC|Inc|Co|Corp|Company)', re.I))
+                
+                logger.info(f"Total exhibitor entries found: {len(exhibitors)}")
+                
+                if len(exhibitors) > 0:
+                    # Process a sample of exhibitors
+                    sample_size = min(30, len(exhibitors))
+                    for idx, exhibitor in enumerate(exhibitors[:sample_size]):
+                        try:
+                            # Extract company name
+                            company_name = None
+                            if exhibitor.name == 'a' and exhibitor.string:
+                                company_name = exhibitor.string.strip()
+                            else:
+                                name_elem = exhibitor.find(['h1', 'h2', 'h3', 'h4', 'h5', 'strong', 'b'])
+                                if name_elem:
+                                    company_name = name_elem.get_text(strip=True)
+                                else:
+                                    company_name = exhibitor.get_text(strip=True)[:100]
+                            
+                            if not company_name or len(company_name) < 3:
+                                continue
+                            
+                            # Clean company name
+                            company_name = re.sub(r'\s+', ' ', company_name).strip()
+                            
+                            # Extract website
+                            website = None
+                            if exhibitor.name == 'a' and exhibitor.get('href'):
+                                href = exhibitor.get('href')
+                                if 'http' in href and 'gulfood.com' not in href:
+                                    website = href
+                            
+                            # Look for website in text
+                            if not website:
+                                website_match = re.search(r'(www\.[^\s]+|https?://[^\s]+)', exhibitor.get_text())
+                                if website_match:
+                                    website = website_match.group()
+                            
+                            # Assume UAE for Gulfood (Dubai-based exhibition)
+                            country = "UAE"
+                            
+                            logger.info(f"Processing Gulfood company {idx+1}: {company_name}")
+                            
+                            # Scrape company website for contact info
+                            emails, phones = self.scrape_company_website(website)
+                            
+                            self.companies.append({
+                                'Nama': company_name,
+                                'Negara': country,
+                                'Website': website or '',
+                                'Email': emails[0] if emails else '',
+                                'Telepon': phones[0] if phones else ''
+                            })
+                            
+                            time.sleep(1)  # Rate limiting
+                            
+                        except Exception as e:
+                            logger.warning(f"Error processing Gulfood exhibitor {idx}: {str(e)}")
+                            continue
+                    
+                    break  # Successfully processed this URL
+                    
+            except Exception as e:
+                logger.warning(f"Failed to process Gulfood URL {url}: {str(e)}")
+                continue
+        
+        logger.info(f"Gulfood scraping completed. Found {len([c for c in self.companies if c['Negara'] == 'UAE'])} companies.")
     
     def scrape_spices_board_india(self):
         """Scrape Spices Board India exporters"""
