@@ -246,18 +246,15 @@ def start_scraping(max_pages, keyword, delay_range, validate_syntax, validate_mx
             progress_bar.progress(10)
             
             with st.spinner("Mempersiapkan multi-source scraper..."):
-                multi_scraper = MultiSourceTurmericScraper(delay_range=delay_range)
+                multi_scraper = MultiSourceTurmericScraper()
                 
             status_text.info("📊 Mengumpulkan data importir kunyit dari research...")
             progress_bar.progress(30)
             
-            # Jalankan multi-source scraping dengan fallback ke research data
-            scraping_results = multi_scraper.run_multi_source_scraping(
-                max_companies=min(max_pages * 2, 20),  # Limit reasonable
-                use_fallback=True
-            )
+            # Jalankan multi-source scraping 
+            multi_scraper.run()
             
-            companies = scraping_results['companies']
+            companies = multi_scraper.companies
             valid_companies = companies  # Sudah divalidasi di dalam scraper
             
             status_text.success(f"✅ Berhasil mengumpulkan {len(valid_companies)} perusahaan valid")
