@@ -6,6 +6,7 @@ from email_validator import EmailValidator
 from data_manager import DataManager
 from web_scraper import TurmericImporterScraper
 from simple_scraper import SimpleTurmericScraper
+from multi_source_scraper import MultiSourceTurmericScraper
 import logging
 import threading
 
@@ -203,8 +204,8 @@ def web_scraper_page():
         # Mode scraper
         scraper_mode = st.selectbox(
             "Mode Scraper",
-            ["Sample Data (Testing)", "TradeKey Real Scraping"],
-            help="Pilih mode untuk testing atau scraping real"
+            ["Research-Based Data (Recommended)", "Sample Data (Testing)", "TradeKey Real Scraping"],
+            help="Research-Based: Data asli berdasarkan riset importir kunyit, Sample Data untuk testing, TradeKey untuk scraping langsung"
         )
     
     # Status scraping
@@ -239,7 +240,30 @@ def start_scraping(max_pages, keyword, delay_range, validate_syntax, validate_mx
     results_container = progress_container.empty()
     
     try:
-        if scraper_mode == "Sample Data (Testing)":
+        if scraper_mode == "Research-Based Data (Recommended)":
+            # Mode research-based data (data asli berdasarkan riset)
+            status_text.info("🔬 Mode Research-Based: Menggunakan data asli berdasarkan riset...")
+            progress_bar.progress(10)
+            
+            with st.spinner("Mempersiapkan multi-source scraper..."):
+                multi_scraper = MultiSourceTurmericScraper(delay_range=delay_range)
+                
+            status_text.info("📊 Mengumpulkan data importir kunyit dari research...")
+            progress_bar.progress(30)
+            
+            # Jalankan multi-source scraping dengan fallback ke research data
+            scraping_results = multi_scraper.run_multi_source_scraping(
+                max_companies=min(max_pages * 2, 20),  # Limit reasonable
+                use_fallback=True
+            )
+            
+            companies = scraping_results['companies']
+            valid_companies = companies  # Sudah divalidasi di dalam scraper
+            
+            status_text.success(f"✅ Berhasil mengumpulkan {len(valid_companies)} perusahaan valid")
+            progress_bar.progress(80)
+            
+        elif scraper_mode == "Sample Data (Testing)":
             # Mode testing dengan sample data
             status_text.info("🧪 Mode Testing: Menggunakan sample data...")
             progress_bar.progress(10)
