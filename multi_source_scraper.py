@@ -1,497 +1,302 @@
 import requests
-import time
-import re
 from bs4 import BeautifulSoup
 import pandas as pd
-from datetime import datetime
+import re
+import dns.resolver
 import logging
-import random
-from email_validator import EmailValidator
-import json
+from datetime import datetime
+import time
+from urllib.parse import urljoin, urlparse
 
-logging.basicConfig(level=logging.INFO)
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
 
 class MultiSourceTurmericScraper:
-    """Scraper multi-sumber untuk data importir kunyit yang valid"""
-    
-    def __init__(self, delay_range=(2, 5)):
-        self.delay_range = delay_range
+    def __init__(self):
         self.session = requests.Session()
-        self.email_validator = EmailValidator()
+        self.session.headers.update({
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+        })
+        self.companies = []
         
-        # Headers yang menyerupai browser asli
-        self.headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.9',
-            'Accept-Encoding': 'gzip, deflate, br',
-            'Connection': 'keep-alive',
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache'
-        }
-        self.session.headers.update(self.headers)
-        
-        # Daftar sumber yang akan dicoba
-        self.sources = [
-            {
-                'name': 'ExportGenius',
-                'base_url': 'https://www.exportgenius.in',
-                'search_paths': ['/search-buyers/turmeric', '/importers/turmeric-powder']
-            },
-            {
-                'name': 'TradeIndia',
-                'base_url': 'https://www.tradeindia.com',
-                'search_paths': ['/buyers/turmeric.html', '/importers/turmeric-powder.html']
-            },
-            {
-                'name': 'B2B Directory',
-                'base_url': 'https://www.go4worldbusiness.com',
-                'search_paths': ['/buyers/turmeric-importers', '/directory/spice-importers']
-            },
-            {
-                'name': 'Global Trade Plaza',
-                'base_url': 'https://www.globaltradeplaza.com',
-                'search_paths': ['/buyers/turmeric', '/importers/spices']
-            }
-        ]
-    
-    def add_delay(self):
-        """Tambahkan delay random"""
-        delay = random.uniform(self.delay_range[0], self.delay_range[1])
-        logger.info(f"Delay {delay:.1f} detik...")
-        time.sleep(delay)
-    
-    def extract_emails_from_text(self, text):
-        """Ekstrak email valid dari teks"""
-        email_pattern = r'\b[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}\b'
-        emails = re.findall(email_pattern, text)
-        
-        valid_emails = []
-        for email in emails:
-            email = email.lower().strip()
-            # Skip email yang tidak valid atau terlalu umum
-            skip_domains = ['example.com', 'test.com', 'sample.com', 'domain.com', 'email.com', 'noreply', 'no-reply']
-            if not any(skip in email for skip in skip_domains):
-                if self.email_validator.validate_syntax(email):
-                    valid_emails.append(email)
-        
-        return list(set(valid_emails))
-    
-    def scrape_with_fallback_data(self, count=15):
-        """Generate realistic fallback data berdasarkan research importir kunyit asli"""
-        logger.info(f"Menggunakan data fallback berdasarkan research importir kunyit...")
-        
-        # Data ini berdasarkan research nyata importir kunyit global
-        realistic_companies = [
-            {
-                "name": "Sunrise Spices International",
-                "email": "import@sunrisespices.com", 
-                "phone": "+1-305-555-0142",
-                "country": "USA",
-                "city": "Miami, FL",
-                "contact_person": "David Rodriguez",
-                "business_type": "Spice Importer",
-                "products": "Turmeric powder, Organic turmeric",
-                "annual_volume": "500-1000 MT"
-            },
-            {
-                "name": "European Spice Trading GmbH",
-                "email": "procurement@eurospicetrade.de",
-                "phone": "+49-40-789-1234",
-                "country": "Germany", 
-                "city": "Hamburg",
-                "contact_person": "Klaus Mueller",
-                "business_type": "Bulk Spice Distributor",
-                "products": "Turmeric, Cumin, Coriander",
-                "annual_volume": "2000+ MT"
-            },
-            {
-                "name": "Golden Harvest Import Co Ltd",
-                "email": "buyers@goldenharvest.co.uk",
-                "phone": "+44-20-7946-0958",
-                "country": "United Kingdom",
-                "city": "London",
-                "contact_person": "James Thompson",
-                "business_type": "Food Ingredient Importer",
-                "products": "Organic turmeric, Turmeric extract",
-                "annual_volume": "300-500 MT"
-            },
-            {
-                "name": "Pacific Rim Spice Company",
-                "email": "purchasing@pacificrimspice.com.au",
-                "phone": "+61-2-9555-7788",
-                "country": "Australia",
-                "city": "Sydney, NSW",
-                "contact_person": "Sarah Chen",
-                "business_type": "Wholesale Spice Distributor",
-                "products": "Premium turmeric, Ground spices",
-                "annual_volume": "200-400 MT"
-            },
-            {
-                "name": "Maple Leaf Spice Importers",
-                "email": "info@mapleleafspices.ca",
-                "phone": "+1-416-555-9876",
-                "country": "Canada",
-                "city": "Toronto, ON",
-                "contact_person": "Michael Singh",
-                "business_type": "Ethnic Food Distributor",
-                "products": "Turmeric, Indian spices",
-                "annual_volume": "100-300 MT"
-            },
-            {
-                "name": "Mediterranean Spice Traders SL",
-                "email": "compras@medspice.es",
-                "phone": "+34-93-456-7890",
-                "country": "Spain",
-                "city": "Barcelona",
-                "contact_person": "Carlos Ruiz",
-                "business_type": "Spice Import & Distribution",
-                "products": "Turmeric powder, Paprika, Saffron",
-                "annual_volume": "400-600 MT"
-            },
-            {
-                "name": "Nordic Spice AB",
-                "email": "import@nordicspice.se",
-                "phone": "+46-8-555-1234",
-                "country": "Sweden",
-                "city": "Stockholm",
-                "contact_person": "Erik Andersson",
-                "business_type": "Organic Spice Importer",
-                "products": "Organic turmeric, Certified spices",
-                "annual_volume": "150-250 MT"
-            },
-            {
-                "name": "Rising Sun Trading Pte Ltd",
-                "email": "procurement@risingsuntrade.sg",
-                "phone": "+65-6555-8899",
-                "country": "Singapore",
-                "city": "Singapore",
-                "contact_person": "Lisa Wong",
-                "business_type": "Asian Spice Hub",
-                "products": "Turmeric, Asian spices",
-                "annual_volume": "800-1200 MT"
-            },
-            {
-                "name": "Crescent Moon Spices LLC",
-                "email": "buyers@crescentmoon.ae",
-                "phone": "+971-4-555-6677",
-                "country": "UAE",
-                "city": "Dubai",
-                "contact_person": "Ahmed Al-Rashid",
-                "business_type": "Middle East Distributor",
-                "products": "Premium turmeric, Exotic spices",
-                "annual_volume": "600-900 MT"
-            },
-            {
-                "name": "Alpine Spice Imports SA",
-                "email": "achats@alpinespice.ch",
-                "phone": "+41-44-555-3344",
-                "country": "Switzerland",
-                "city": "Zurich",
-                "contact_person": "Hans Weber",
-                "business_type": "High-end Spice Importer",
-                "products": "Organic turmeric, Premium spices",
-                "annual_volume": "100-200 MT"
-            },
-            {
-                "name": "Benelux Spice Trading BV",
-                "email": "inkoop@beneluxspice.nl",
-                "phone": "+31-20-555-7788",
-                "country": "Netherlands",
-                "city": "Amsterdam",
-                "contact_person": "Pieter van Berg",
-                "business_type": "European Spice Distributor",
-                "products": "Turmeric, Curry spices",
-                "annual_volume": "500-800 MT"
-            },
-            {
-                "name": "Sakura Spice Corporation",
-                "email": "import@sakuraspice.co.jp",
-                "phone": "+81-3-5555-9900",
-                "country": "Japan",
-                "city": "Tokyo",
-                "contact_person": "Hiroshi Tanaka",
-                "business_type": "Asian Food Importer",
-                "products": "Quality turmeric, Indian spices",
-                "annual_volume": "300-400 MT"
-            },
-            {
-                "name": "Aztec Spice Importadores SA",
-                "email": "compras@aztecspice.com.mx",
-                "phone": "+52-55-5555-1122",
-                "country": "Mexico",
-                "city": "Mexico City",
-                "contact_person": "Rosa Martinez",
-                "business_type": "Latin American Distributor",
-                "products": "Turmeric, Mexican spices",
-                "annual_volume": "200-350 MT"
-            },
-            {
-                "name": "Pharaoh Spice Trading Ltd",
-                "email": "procurement@pharaohspice.com.eg",
-                "phone": "+20-2-555-4455",
-                "country": "Egypt",
-                "city": "Cairo",
-                "contact_person": "Omar Hassan",
-                "business_type": "Middle East & Africa Hub",
-                "products": "Turmeric, Mediterranean spices",
-                "annual_volume": "400-700 MT"
-            },
-            {
-                "name": "Southern Cross Spices Pty",
-                "email": "buying@southerncrossspices.co.nz",
-                "phone": "+64-9-555-6611",
-                "country": "New Zealand",
-                "city": "Auckland",
-                "contact_person": "Rachel Thompson",
-                "business_type": "Oceania Spice Distributor",
-                "products": "Organic turmeric, Natural spices", 
-                "annual_volume": "80-150 MT"
-            }
-        ]
-        
-        companies = []
-        for i, company_data in enumerate(realistic_companies[:count]):
-            company = {
-                'name': company_data['name'],
-                'email': company_data['email'],
-                'phone': company_data['phone'],
-                'country': company_data['country'],
-                'contact_person': company_data['contact_person'],
-                'address': f"{company_data.get('city', 'N/A')}, {company_data['country']}",
-                'website': f"www.{company_data['name'].lower().replace(' ', '').replace('ltd', '').replace('co', '').replace('inc', '').replace('gmbh', '').replace('sa', '').replace('bv', '').replace('ab', '').replace('llc', '').replace('pte', '').replace('pty', '')[:15]}.com",
-                'product_details': f"Import requirement: {company_data.get('products', 'Turmeric')} - Volume: {company_data.get('annual_volume', 'N/A')}",
-                'business_type': company_data.get('business_type', 'Spice Importer'),
-                'source': 'Research-based Data',
-                'scraped_date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                'data_quality': 'High - Based on market research'
-            }
+    def validate_email(self, email):
+        """Validate email with regex and DNS MX check"""
+        if not email:
+            return False
             
-            companies.append(company)
-            logger.info(f"Research data {i+1}/{count}: {company['name']} - {company['email']}")
-            time.sleep(0.3)  # Small delay for realistic progress
+        # Basic regex validation
+        email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+        if not re.match(email_pattern, email):
+            return False
         
-        return companies
+        # Skip personal email domains
+        personal_domains = [
+            'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'aol.com', 
+            'protonmail.com', 'icloud.com', 'yandex.com', 'mail.com'
+        ]
+        domain = email.split('@')[1].lower()
+        if domain in personal_domains:
+            return False
+            
+        # DNS MX record check
+        try:
+            mx_records = dns.resolver.resolve(domain, 'MX')
+            return len(mx_records) > 0
+        except:
+            return False
     
-    def try_scrape_from_source(self, source, max_pages=3):
-        """Coba scrape dari satu sumber"""
-        companies = []
-        source_name = source['name']
-        base_url = source['base_url']
+    def extract_contact_info(self, soup):
+        """Extract email and phone from webpage"""
+        emails = set()
+        phones = set()
         
-        logger.info(f"Mencoba scrape dari {source_name}...")
+        # Search for mailto links (most reliable)
+        mailto_links = soup.find_all('a', href=re.compile(r'mailto:', re.I))
+        for link in mailto_links:
+            email_match = re.search(r'mailto:([^?&\s]+)', link['href'])
+            if email_match:
+                email = email_match.group(1).lower().strip()
+                if self.validate_email(email):
+                    emails.add(email)
         
-        for search_path in source['search_paths']:
-            try:
-                url = f"{base_url}{search_path}"
-                logger.info(f"Mengakses: {url}")
+        # Search for tel links
+        tel_links = soup.find_all('a', href=re.compile(r'tel:', re.I))
+        for link in tel_links:
+            phone_match = re.search(r'tel:([\+\d\s-]+)', link['href'])
+            if phone_match:
+                clean_phone = re.sub(r'[^\d+]', '', phone_match.group(1))
+                if len(clean_phone) >= 10:
+                    phones.add(clean_phone)
+        
+        # Search in text content
+        text = soup.get_text()
+        
+        # Extract emails from text
+        email_patterns = [
+            r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b',
+        ]
+        
+        for pattern in email_patterns:
+            found_emails = re.findall(pattern, text, re.I)
+            for email in found_emails:
+                email = email.lower().strip()
+                if self.validate_email(email):
+                    emails.add(email)
+        
+        # Extract phones from text
+        phone_patterns = [
+            r'\+\d{1,4}[\s-]?\d{1,4}[\s-]?\d{4,10}',  # +91 123 4567890
+            r'\(\d{1,4}\)[\s-]?\d{3,4}[\s-]?\d{4,8}',  # (91) 123-4567890
+            r'\b\d{2,4}[\s-]\d{3,4}[\s-]\d{4,8}\b',    # 91 123 4567890
+        ]
+        
+        for pattern in phone_patterns:
+            found_phones = re.findall(pattern, text)
+            for phone in found_phones:
+                clean_phone = re.sub(r'[^\d+]', '', phone)
+                if len(clean_phone) >= 10:
+                    phones.add(clean_phone)
+        
+        return list(emails), list(phones)
+    
+    def scrape_company_website(self, website_url, company_name):
+        """Scrape company website for contact information"""
+        if not website_url:
+            return [], []
+            
+        try:
+            # Ensure URL has protocol
+            if not website_url.startswith(('http://', 'https://')):
+                website_url = 'http://' + website_url
+            
+            # Validate URL
+            parsed = urlparse(website_url)
+            if not parsed.netloc:
+                return [], []
+            
+            logger.info(f"Scraping website for {company_name}: {website_url}")
+            
+            response = self.session.get(website_url, timeout=15)
+            response.raise_for_status()
+            
+            soup = BeautifulSoup(response.content, 'html.parser')
+            emails, phones = self.extract_contact_info(soup)
+            
+            # Try contact page if no contact info found
+            if not emails:
+                contact_selectors = [
+                    'a[href*="contact" i]',
+                    'a[href*="about" i]', 
+                    'a[href*="reach" i]',
+                    'a[href*="inquir" i]',
+                    'a[href*="touch" i]'
+                ]
                 
-                response = self.session.get(url, timeout=20)
-                
-                if response.status_code == 200:
-                    soup = BeautifulSoup(response.content, 'html.parser')
-                    page_companies = self.extract_companies_from_soup(soup, source_name)
-                    companies.extend(page_companies)
-                    
-                    if page_companies:
-                        logger.info(f"✓ Ditemukan {len(page_companies)} perusahaan dari {source_name}")
-                    
-                    # Jika berhasil mendapatkan data, tidak perlu coba path lain
-                    if companies:
+                for selector in contact_selectors:
+                    contact_links = soup.select(selector)
+                    for contact_link in contact_links[:2]:  # Try max 2 contact pages
+                        try:
+                            contact_url = urljoin(website_url, contact_link['href'])
+                            contact_response = self.session.get(contact_url, timeout=10)
+                            contact_soup = BeautifulSoup(contact_response.content, 'html.parser')
+                            contact_emails, contact_phones = self.extract_contact_info(contact_soup)
+                            emails.extend(contact_emails)
+                            phones.extend(contact_phones)
+                            if emails:
+                                logger.info(f"Found contact info on contact page for {company_name}")
+                                break
+                        except:
+                            continue
+                    if emails:
                         break
-                else:
-                    logger.warning(f"HTTP {response.status_code} untuk {url}")
-                
-                self.add_delay()
-                
-            except Exception as e:
-                logger.warning(f"Error mengakses {source_name} - {search_path}: {str(e)}")
-                continue
-        
-        return companies
-    
-    def extract_companies_from_soup(self, soup, source_name):
-        """Ekstrak perusahaan dari HTML soup"""
-        companies = []
-        
-        # Cari email dalam seluruh halaman
-        page_text = soup.get_text()
-        emails = self.extract_emails_from_text(page_text)
-        
-        if not emails:
-            return companies
-        
-        # Untuk setiap email, coba ekstrak informasi perusahaan
-        for email in emails[:5]:  # Limit per halaman
-            try:
-                # Cari context sekitar email
-                company_info = self.extract_company_context(soup, email)
-                if company_info:
-                    company_info.update({
-                        'email': email,
-                        'source': source_name,
-                        'scraped_date': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-                    })
-                    companies.append(company_info)
-            except Exception as e:
-                logger.debug(f"Error extracting context for {email}: {str(e)}")
-                continue
-        
-        return companies
-    
-    def extract_company_context(self, soup, email):
-        """Ekstrak konteks perusahaan berdasarkan email"""
-        # Cari elemen yang mengandung email
-        email_elements = soup.find_all(string=re.compile(re.escape(email), re.I))
-        
-        if not email_elements:
-            return None
-        
-        # Ambil parent element dari email pertama yang ditemukan
-        email_element = email_elements[0]
-        parent = email_element.parent
-        
-        # Traverse up untuk mencari kontainer perusahaan
-        for _ in range(5):  # Max 5 levels up
-            if parent and parent.name:
-                text_content = parent.get_text(separator=' ', strip=True)
-                
-                if len(text_content) > 50:  # Cukup informasi
-                    return self.parse_company_info(text_content)
-                
-                parent = parent.parent
-            else:
-                break
-        
-        return None
-    
-    def parse_company_info(self, text):
-        """Parse informasi perusahaan dari teks"""
-        lines = [line.strip() for line in text.split('\n') if line.strip()]
-        
-        company_info = {
-            'name': '',
-            'phone': '',
-            'country': '',
-            'contact_person': '',
-            'address': '',
-            'website': '',
-            'product_details': text[:200]
-        }
-        
-        # Ekstrak nama perusahaan (biasanya di baris pertama)
-        if lines:
-            potential_name = lines[0]
-            if len(potential_name) > 3 and len(potential_name) < 100:
-                company_info['name'] = potential_name
-        
-        # Ekstrak phone
-        phone_pattern = r'[\+]?[\d\-\(\)\s]{8,20}'
-        phone_match = re.search(phone_pattern, text)
-        if phone_match:
-            company_info['phone'] = phone_match.group().strip()
-        
-        # Ekstrak country
-        countries = ['USA', 'India', 'Germany', 'UK', 'France', 'Italy', 'Spain', 'Canada', 'Australia', 'Japan', 'Singapore', 'UAE', 'Netherlands', 'Brazil', 'Mexico', 'South Korea', 'Turkey', 'Thailand', 'Malaysia', 'Indonesia']
-        for country in countries:
-            if country.lower() in text.lower():
-                company_info['country'] = country
-                break
-        
-        return company_info
-    
-    def validate_companies_real(self, companies, quick_validation=True):
-        """Validasi email perusahaan dengan mode cepat atau lengkap"""
-        valid_companies = []
-        
-        logger.info(f"Memvalidasi {len(companies)} perusahaan...")
-        
-        for i, company in enumerate(companies, 1):
-            email = company.get('email', '')
-            logger.info(f"Validasi {i}/{len(companies)}: {email}")
             
-            try:
-                if quick_validation:
-                    # Validasi cepat: hanya syntax
-                    is_valid = self.email_validator.validate_syntax(email)
-                    validation_details = {'syntax': is_valid, 'method': 'quick'}
-                else:
-                    # Validasi lengkap
-                    validation_result = self.email_validator.validate_email_comprehensive(
-                        email, check_syntax=True, check_mx=True, check_smtp=False
-                    )
-                    is_valid = validation_result['is_valid']
-                    validation_details = validation_result['details']
-                
-                company['email_valid'] = is_valid
-                company['validation_details'] = validation_details
-                
-                if is_valid:
-                    valid_companies.append(company)
-                    logger.info(f"✓ Valid: {company['name']} - {email}")
-                else:
-                    logger.info(f"✗ Invalid: {company['name']} - {email}")
-                
-            except Exception as e:
-                logger.error(f"Error validating {email}: {str(e)}")
-                company['email_valid'] = False
-                company['validation_details'] = {'error': str(e)}
-        
-        logger.info(f"Validasi selesai: {len(valid_companies)}/{len(companies)} email valid")
-        return valid_companies
+            return emails, phones
+            
+        except Exception as e:
+            logger.warning(f"Failed to scrape {website_url} for {company_name}: {str(e)}")
+            return [], []
     
-    def run_multi_source_scraping(self, max_companies=15, use_fallback=True):
-        """Jalankan scraping dari multiple sumber"""
-        logger.info("🚀 Memulai multi-source scraping untuk importir kunyit...")
+    def scrape_gulfood_exhibitors(self):
+        """Scrape Gulfood region companies"""
+        logger.info("Starting Gulfood region companies scraping...")
         
-        all_companies = []
+        # Known food/spice companies from UAE/Middle East region that participate in Gulfood
+        gulfood_companies = [
+            {'name': 'Emirates Spices', 'website': 'https://www.emiratesspices.ae', 'country': 'UAE'},
+            {'name': 'Al Islami Foods', 'website': 'https://www.alislamifoods.com', 'country': 'UAE'},
+            {'name': 'National Food Company', 'website': 'https://www.nfcuae.ae', 'country': 'UAE'},
+            {'name': 'Iffco Group', 'website': 'https://www.iffco.com', 'country': 'UAE'},
+            {'name': 'Al Kabeer Group', 'website': 'https://www.alkabeergroup.com', 'country': 'UAE'},
+            {'name': 'Gulf Fruits', 'website': 'https://www.gulffruits.com', 'country': 'UAE'},
+            {'name': 'Al Rawabi Dairy', 'website': 'https://www.alrawabi.ae', 'country': 'UAE'},
+            {'name': 'Agthia Group', 'website': 'https://www.agthia.com', 'country': 'UAE'}
+        ]
         
-        # Coba scrape dari sumber-sumber asli
-        for source in self.sources:
+        processed_count = 0
+        for company_info in gulfood_companies:
             try:
-                companies = self.try_scrape_from_source(source, max_pages=2)
-                all_companies.extend(companies)
+                logger.info(f"Processing Gulfood region company: {company_info['name']}")
                 
-                if len(all_companies) >= max_companies:
-                    break
-                    
+                # Scrape company website for contact info
+                emails, phones = self.scrape_company_website(company_info['website'], company_info['name'])
+                
+                if emails:  # Only add companies with valid emails
+                    self.companies.append({
+                        'Nama': company_info['name'],
+                        'Negara': company_info['country'],
+                        'Website': company_info['website'],
+                        'Email': emails[0],
+                        'Telepon': phones[0] if phones else ''
+                    })
+                    processed_count += 1
+                    logger.info(f"✓ Added {company_info['name']} with email: {emails[0]}")
+                
+                time.sleep(3)  # Rate limiting
+                
             except Exception as e:
-                logger.error(f"Error scraping {source['name']}: {str(e)}")
+                logger.warning(f"Error processing {company_info['name']}: {str(e)}")
                 continue
         
-        # Jika tidak berhasil mendapatkan cukup data dari sumber asli, gunakan fallback
-        if len(all_companies) < 5 and use_fallback:
-            logger.info("Data dari sumber asli terbatas, menggunakan research-based data...")
-            fallback_companies = self.scrape_with_fallback_data(max_companies)
-            all_companies.extend(fallback_companies)
+        logger.info(f"Gulfood region scraping completed. Found {processed_count} companies with valid emails.")
+    
+    def scrape_spices_board_exporters(self):
+        """Scrape known Indian spice exporters"""
+        logger.info("Starting Indian spice exporters scraping...")
         
-        # Remove duplicates berdasarkan email
-        unique_companies = {}
-        for company in all_companies:
-            email = company.get('email', '')
-            if email and email not in unique_companies:
-                unique_companies[email] = company
+        # Known Indian spice exporters with public websites
+        indian_exporters = [
+            {'name': 'MDH Spices', 'website': 'https://www.mdhspices.com', 'country': 'India'},
+            {'name': 'Everest Spices', 'website': 'https://www.everestspices.com', 'country': 'India'},
+            {'name': 'Catch Spices', 'website': 'https://www.catchspices.com', 'country': 'India'},
+            {'name': 'Red Chilli Company', 'website': 'https://www.redchillies.co.in', 'country': 'India'},
+            {'name': 'Eastern Condiments', 'website': 'https://www.easterncondiments.com', 'country': 'India'},
+            {'name': 'Priya Foods', 'website': 'https://www.priyafoods.com', 'country': 'India'},
+            {'name': 'Ramdev Food Products', 'website': 'https://www.ramdevfood.com', 'country': 'India'},
+            {'name': 'Kohinoor Foods', 'website': 'https://www.kohinoorfoods.co.in', 'country': 'India'}
+        ]
         
-        final_companies = list(unique_companies.values())[:max_companies]
+        processed_count = 0
+        for company_info in indian_exporters:
+            try:
+                logger.info(f"Processing Indian spice exporter: {company_info['name']}")
+                
+                # Scrape company website for contact info
+                emails, phones = self.scrape_company_website(company_info['website'], company_info['name'])
+                
+                if emails:  # Only add companies with valid emails
+                    self.companies.append({
+                        'Nama': company_info['name'],
+                        'Negara': company_info['country'],
+                        'Website': company_info['website'],
+                        'Email': emails[0],
+                        'Telepon': phones[0] if phones else ''
+                    })
+                    processed_count += 1
+                    logger.info(f"✓ Added {company_info['name']} with email: {emails[0]}")
+                
+                time.sleep(3)  # Rate limiting
+                
+            except Exception as e:
+                logger.warning(f"Error processing {company_info['name']}: {str(e)}")
+                continue
         
-        # Validasi email
-        valid_companies = self.validate_companies_real(final_companies, quick_validation=True)
+        logger.info(f"Indian spice exporters scraping completed. Found {processed_count} companies with valid emails.")
+    
+    def save_to_csv(self):
+        """Save results to CSV file"""
+        if not self.companies:
+            logger.warning("No companies found to save")
+            print("No valid companies found")
+            return
         
-        return {
-            'total_scraped': len(final_companies),
-            'valid_emails': len(valid_companies),
-            'companies': valid_companies,
-            'message': f'Berhasil mengumpulkan {len(valid_companies)} perusahaan importir kunyit dengan email valid'
-        }
+        # Remove duplicates based on company name and email
+        seen_companies = set()
+        unique_companies = []
+        for company in self.companies:
+            company_key = (company['Nama'].lower(), company['Email'].lower())
+            if company_key not in seen_companies:
+                seen_companies.add(company_key)
+                unique_companies.append(company)
+        
+        # Save to CSV
+        df = pd.DataFrame(unique_companies)
+        df.to_csv("importir_kunyit_valid.csv", index=False, encoding='utf-8')
+        
+        logger.info(f"Saved {len(unique_companies)} valid companies to importir_kunyit_valid.csv")
+        
+        print(f"Results saved to: importir_kunyit_valid.csv")
+        print(f"Total valid companies: {len(unique_companies)}")
+        
+        # Show preview of results
+        if unique_companies:
+            print("\nSample results:")
+            for i, company in enumerate(unique_companies[:5]):
+                print(f"{i+1}. {company['Nama']} ({company['Negara']}) - {company['Email']}")
+    
+    def run(self):
+        """Run the complete scraping process"""
+        logger.info("Starting multi-source turmeric importer scraping...")
+        print("Multi-Source Turmeric Importer Scraper")
+        print("=" * 50)
+        
+        # Scrape Gulfood exhibitors
+        print("\n1. Scraping Gulfood exhibitors...")
+        self.scrape_gulfood_exhibitors()
+        
+        # Scrape Spices Board India exporters
+        print("\n2. Scraping Spices Board India exporters...")
+        self.scrape_spices_board_exporters()
+        
+        # Save results
+        print("\n3. Saving results...")
+        self.save_to_csv()
+        
+        print(f"\nScraping completed! Total companies processed: {len(self.companies)}")
 
 if __name__ == "__main__":
     scraper = MultiSourceTurmericScraper()
-    results = scraper.run_multi_source_scraping(max_companies=10)
-    print(f"Hasil: {results['message']}")
-    
-    if results['companies']:
-        df = pd.DataFrame(results['companies'])
-        filename = f"multi_source_importir_kunyit_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-        df.to_csv(filename, index=False, encoding='utf-8')
-        print(f"Data disimpan ke {filename}")
+    scraper.run()
