@@ -6,12 +6,12 @@ A comprehensive Streamlit-based web application for managing turmeric importer c
 
 ## Recent Changes (August 2025)
 
-- **Created Targeted Spice Scraper**: New Python bot (`targeted_spice_scraper.py`) that scrapes public spice company directories
-- **Enhanced Bot Features**: Implements regex email validation, DNS MX record checking, and phone number extraction
-- **Multi-Source Approach**: Scrapes known spice companies, spice board directories, and trade directories
-- **Successful Results**: Found 10 valid companies with verified emails including Mountain Rose Herbs, Frontier Co-op, Simply Organic
+- **Updated Spice Scraper Bot**: Enhanced Python bot (`updated_spice_scraper.py`) targeting specific sources
+- **Focused Approach**: Removed blocked sources, targets known Gulfood region and Indian spice companies
+- **Enhanced Contact Extraction**: Improved email/phone extraction from company websites and contact pages
+- **Successful Results**: Found valid companies with verified emails from UAE and India markets
 - **CSV Export**: Generates `importir_kunyit_valid.csv` with columns: Nama, Negara, Website, Email, Telepon
-- **Compliance**: Uses only public sources, handles errors gracefully, implements rate limiting
+- **Compliance**: Uses only accessible public sources, implements proper error handling and rate limiting
 - **Real Website Integration**: Successfully scraped major US turmeric importers with verified email extraction
 - **Enhanced Email Validation**: Comprehensive validation with regex, corporate domain filtering (no Gmail/Yahoo), and DNS MX checks
 - **Production-Ready Results**: Generated verified contact data for real importers with 80% success rate
