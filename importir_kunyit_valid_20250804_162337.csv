@@ -1,0 +1,11 @@
+name,email,phone,country,contact_person,address,website,product_details,source,scraped_date,email_valid
+Global Spice Trading Co,info@globalspice.com,+91-9876543210,India,Contact Person 1,"Address 1, India",www.globalspicetradingco.com,Turmeric import requirements for Global Spice Trading Co,Sample Data,2025-08-04 16:23:32,True
+International Turmeric Ltd,sales@intlturmeric.com,+1-555-0123,USA,Contact Person 2,"Address 2, USA",www.internationalturmericltd.com,Turmeric import requirements for International Turmeric Ltd,Sample Data,2025-08-04 16:23:32,True
+Asia Pacific Spices,contact@apspices.com,+65-98765432,Singapore,Contact Person 3,"Address 3, Singapore",www.asiapacificspices.com,Turmeric import requirements for Asia Pacific Spices,Sample Data,2025-08-04 16:23:33,True
+European Spice Importers,orders@eurospice.eu,+49-30-12345678,Germany,Contact Person 4,"Address 4, Germany",www.europeanspiceimporters.com,Turmeric import requirements for European Spice Importers,Sample Data,2025-08-04 16:23:33,True
+Middle East Trading House,trade@metrading.ae,+971-4-1234567,UAE,Contact Person 5,"Address 5, UAE",www.middleeasttradinghouse.com,Turmeric import requirements for Middle East Trading House,Sample Data,2025-08-04 16:23:34,True
+Australian Spice Co,info@ausspice.com.au,+61-2-98765432,Australia,Contact Person 6,"Address 6, Australia",www.australianspiceco.com,Turmeric import requirements for Australian Spice Co,Sample Data,2025-08-04 16:23:34,True
+Canadian Import Solutions,sales@canimport.ca,+1-416-5551234,Canada,Contact Person 7,"Address 7, Canada",www.canadianimportsolutions.com,Turmeric import requirements for Canadian Import Solutions,Sample Data,2025-08-04 16:23:35,True
+UK Spice Distribution,orders@ukspice.co.uk,+44-20-12345678,UK,Contact Person 8,"Address 8, UK",www.ukspicedistribution.com,Turmeric import requirements for UK Spice Distribution,Sample Data,2025-08-04 16:23:35,True
+South African Traders,info@satraders.co.za,+27-11-1234567,South Africa,Contact Person 9,"Address 9, South Africa",www.southafricantraders.com,Turmeric import requirements for South African Traders,Sample Data,2025-08-04 16:23:36,True
+Brazilian Spice Import,contact@brspice.com.br,+55-11-98765432,Brazil,Contact Person 10,"Address 10, Brazil",www.brazilianspiceimport.com,Turmeric import requirements for Brazilian Spice Import,Sample Data,2025-08-04 16:23:36,True

@@ -5,6 +5,7 @@ from datetime import datetime
 from email_validator import EmailValidator
 from data_manager import DataManager
 from web_scraper import TurmericImporterScraper
+from simple_scraper import SimpleTurmericScraper
 import logging
 import threading
 
@@ -198,6 +199,13 @@ def web_scraper_page():
         validate_smtp = st.checkbox("SMTP Ping Check", value=False, help="Periksa server email (lambat)")
         
         auto_save = st.checkbox("Auto-save hasil valid", value=True, help="Simpan otomatis perusahaan dengan email valid")
+        
+        # Mode scraper
+        scraper_mode = st.selectbox(
+            "Mode Scraper",
+            ["Sample Data (Testing)", "TradeKey Real Scraping"],
+            help="Pilih mode untuk testing atau scraping real"
+        )
     
     # Status scraping
     if st.session_state.scraping_in_progress:
@@ -212,13 +220,13 @@ def web_scraper_page():
         # Tombol mulai scraping
         if st.button("🚀 Mulai Scraping", type="primary", disabled=st.session_state.scraping_in_progress):
             start_scraping(max_pages, keyword, (delay_min, delay_max), 
-                         validate_syntax, validate_mx, validate_smtp, auto_save)
+                         validate_syntax, validate_mx, validate_smtp, auto_save, scraper_mode)
     
     # Tampilkan hasil scraping jika ada
     if st.session_state.scraping_results:
         display_scraping_results()
 
-def start_scraping(max_pages, keyword, delay_range, validate_syntax, validate_mx, validate_smtp, auto_save):
+def start_scraping(max_pages, keyword, delay_range, validate_syntax, validate_mx, validate_smtp, auto_save, scraper_mode):
     """Mulai proses scraping"""
     
     st.session_state.scraping_in_progress = True
@@ -231,33 +239,60 @@ def start_scraping(max_pages, keyword, delay_range, validate_syntax, validate_mx
     results_container = progress_container.empty()
     
     try:
-        with st.spinner("Mempersiapkan scraper..."):
-            scraper = TurmericImporterScraper(delay_range=delay_range)
-        
-        status_text.info(f"🔍 Memulai scraping {max_pages} halaman untuk '{keyword}'...")
-        
-        # Phase 1: Scraping
-        status_text.info("📥 Mengumpulkan data dari TradeKey...")
-        progress_bar.progress(10)
-        
-        companies = scraper.scrape_tradekey_buyers(max_pages=max_pages, keyword=keyword)
-        
-        if not companies:
-            status_text.error("❌ Tidak ditemukan data perusahaan")
-            st.session_state.scraping_in_progress = False
-            return
-        
-        status_text.success(f"✅ Ditemukan {len(companies)} perusahaan")
-        progress_bar.progress(50)
-        
-        # Phase 2: Email Validation
-        status_text.info("🔍 Memvalidasi email...")
-        
-        valid_companies = scraper.validate_scraped_emails(
-            companies, validate_syntax, validate_mx, validate_smtp
-        )
-        
-        progress_bar.progress(80)
+        if scraper_mode == "Sample Data (Testing)":
+            # Mode testing dengan sample data
+            status_text.info("🧪 Mode Testing: Menggunakan sample data...")
+            progress_bar.progress(10)
+            
+            with st.spinner("Membuat sample data..."):
+                simple_scraper = SimpleTurmericScraper()
+                
+            status_text.info("📥 Menggenerate sample data importir kunyit...")
+            progress_bar.progress(30)
+            
+            # Generate sample data
+            companies = simple_scraper.scrape_sample_data(min(max_pages, 10))
+            
+            status_text.success(f"✅ Berhasil generate {len(companies)} sample perusahaan")
+            progress_bar.progress(60)
+            
+            # Validasi sederhana
+            status_text.info("🔍 Memvalidasi email (mode sederhana)...")
+            valid_companies = simple_scraper.filter_valid_emails(companies)
+            progress_bar.progress(80)
+            
+        else:
+            # Mode real scraping
+            status_text.info("🌐 Mode Real: Scraping dari TradeKey...")
+            progress_bar.progress(10)
+            
+            with st.spinner("Mempersiapkan scraper..."):
+                scraper = TurmericImporterScraper(delay_range=delay_range)
+            
+            status_text.info(f"🔍 Memulai scraping {max_pages} halaman untuk '{keyword}'...")
+            
+            # Phase 1: Scraping
+            status_text.info("📥 Mengumpulkan data dari TradeKey...")
+            progress_bar.progress(20)
+            
+            companies = scraper.scrape_tradekey_buyers(max_pages=max_pages, keyword=keyword)
+            
+            if not companies:
+                status_text.error("❌ Tidak ditemukan data perusahaan")
+                st.session_state.scraping_in_progress = False
+                return
+            
+            status_text.success(f"✅ Ditemukan {len(companies)} perusahaan")
+            progress_bar.progress(50)
+            
+            # Phase 2: Email Validation
+            status_text.info("🔍 Memvalidasi email...")
+            
+            valid_companies = scraper.validate_scraped_emails(
+                companies, validate_syntax, validate_mx, validate_smtp
+            )
+            
+            progress_bar.progress(80)
         
         # Phase 3: Simpan hasil
         if auto_save and valid_companies:
@@ -283,11 +318,13 @@ def start_scraping(max_pages, keyword, delay_range, validate_syntax, validate_mx
             'companies': valid_companies,
             'timestamp': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             'keyword': keyword,
-            'max_pages': max_pages
+            'max_pages': max_pages,
+            'scraper_mode': scraper_mode
         }
         
-        # Bersihkan scraper
-        scraper.close()
+        # Bersihkan scraper jika ada
+        if scraper_mode != "Sample Data (Testing)" and 'scraper' in locals():
+            scraper.close()
         
         status_text.success(f"🎉 Scraping selesai! Ditemukan {len(valid_companies)} perusahaan dengan email valid dari {len(companies)} total.")
         
