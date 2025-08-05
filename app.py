@@ -245,17 +245,45 @@ def start_scraping(max_pages, keyword, delay_range, validate_syntax, validate_mx
             status_text.info("🔬 Mode Research-Based: Menggunakan data asli berdasarkan riset...")
             progress_bar.progress(10)
             
-            with st.spinner("Mempersiapkan multi-source scraper..."):
-                multi_scraper = MultiSourceTurmericScraper()
+            # Import the final comprehensive scraper
+            try:
+                from final_comprehensive_scraper import FinalComprehensiveScraper
                 
-            status_text.info("📊 Mengumpulkan data importir kunyit dari research...")
-            progress_bar.progress(30)
-            
-            # Jalankan multi-source scraping 
-            multi_scraper.run()
-            
-            companies = multi_scraper.companies
-            valid_companies = companies  # Sudah divalidasi di dalam scraper
+                with st.spinner("Mempersiapkan comprehensive multi-source scraper..."):
+                    comprehensive_scraper = FinalComprehensiveScraper()
+                    # Set target based on max_pages for demo
+                    comprehensive_scraper.target_emails = min(max_pages * 15, 100)
+                    
+                status_text.info("📊 Mengumpulkan data importir kunyit dari 10 sumber...")
+                progress_bar.progress(30)
+                
+                # Run comprehensive scraping
+                with st.spinner("Scraping dari 10 sumber: Gulfood, Spices Board, Alibaba, IndiaMART, dll..."):
+                    comprehensive_scraper.run()
+                
+                # Convert to expected format
+                companies = []
+                for company_data in comprehensive_scraper.companies:
+                    companies.append({
+                        'name': company_data['Nama'],
+                        'email': company_data['Email'],
+                        'phone': company_data['Telepon'],
+                        'address': '',
+                        'country': company_data['Negara'],
+                        'contact_person': '',
+                        'website': company_data['Website'],
+                        'timestamp': datetime.now().isoformat(),
+                        'validated': True
+                    })
+                    
+                valid_companies = companies  # Already validated
+                
+            except ImportError:
+                st.error("Comprehensive scraper tidak ditemukan. Menggunakan fallback scraper...")
+                multi_scraper = MultiSourceTurmericScraper()
+                multi_scraper.run()
+                companies = multi_scraper.companies
+                valid_companies = companies
             
             status_text.success(f"✅ Berhasil mengumpulkan {len(valid_companies)} perusahaan valid")
             progress_bar.progress(80)
